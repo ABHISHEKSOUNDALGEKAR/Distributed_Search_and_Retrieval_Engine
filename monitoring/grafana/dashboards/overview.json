@@ -1,0 +1,79 @@
+{
+  "title": "Distributed Search & Retrieval Engine",
+  "uid": "dse-overview",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Crawler throughput",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "rate(crawler_urls_processed_total[1m])", "legendFormat": "urls processed/s" },
+        { "expr": "rate(crawler_docs_indexed_total[1m])", "legendFormat": "docs indexed/s" },
+        { "expr": "rate(crawler_duplicates_skipped_total[1m])", "legendFormat": "duplicates skipped/s" },
+        { "expr": "rate(crawler_fetch_errors_total[1m])", "legendFormat": "fetch errors/s" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Frontier size",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "crawler_frontier_size", "legendFormat": "queued URLs" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Query gateway latency (p50/p95/p99)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(queryservice_latency_seconds_bucket[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(queryservice_latency_seconds_bucket[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(queryservice_latency_seconds_bucket[5m])) by (le))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Query gateway cache hit ratio",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        { "expr": "rate(queryservice_cache_hits_total[1m]) / (rate(queryservice_cache_hits_total[1m]) + rate(queryservice_cache_misses_total[1m]))", "legendFormat": "cache hit ratio" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Per-shard search latency (p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(indexer_search_latency_seconds_bucket[5m])) by (le, shard))", "legendFormat": "{{shard}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Per-shard document count growth",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "targets": [
+        { "expr": "rate(indexer_docs_indexed_total[5m])", "legendFormat": "{{shard}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Shard fan-out errors (failure injection signal)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 24 },
+      "targets": [
+        { "expr": "rate(queryservice_shard_errors_total[1m])", "legendFormat": "{{shard}}" }
+      ]
+    }
+  ]
+}

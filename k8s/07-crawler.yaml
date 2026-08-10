@@ -1,0 +1,66 @@
+# The crawler keeps its URL frontier in-process, so it runs as a single
+# replica; running multiple replicas would duplicate work rather than
+# parallelize it unless the frontier were externalized (e.g. into Redis),
+# which is a natural next step noted in the README.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crawler
+  namespace: search-engine
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: crawler }
+  template:
+    metadata:
+      labels: { app: crawler }
+    spec:
+      containers:
+        - name: crawler
+          image: distributed-search/crawler:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 9201
+              name: metrics
+          env:
+            - name: SEEDS_FILE
+              value: "/config/seed_urls.txt"
+            - name: CRAWLER_WORKERS
+              value: "16"
+            - name: CRAWLER_MAX_DEPTH
+              value: "3"
+            - name: CRAWLER_RATE_PER_HOST
+              value: "1"
+            - name: METRICS_ADDR
+              value: ":9201"
+            - name: INDEXER_ADDRS
+              valueFrom:
+                configMapKeyRef: { name: search-config, key: INDEXER_ADDRS }
+            - name: POSTGRES_DSN
+              valueFrom:
+                secretKeyRef: { name: postgres-credentials, key: POSTGRES_DSN }
+          volumeMounts:
+            - name: seeds
+              mountPath: /config
+          livenessProbe:
+            httpGet: { path: /healthz, port: 9201 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "200m", memory: "256Mi" }
+            limits: { cpu: "1", memory: "1Gi" }
+      volumes:
+        - name: seeds
+          configMap: { name: search-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crawler
+  namespace: search-engine
+spec:
+  selector: { app: crawler }
+  ports:
+    - name: metrics
+      port: 9201
+      targetPort: 9201

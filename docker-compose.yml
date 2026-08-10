@@ -1,0 +1,153 @@
+version: "3.9"
+
+x-indexer-common: &indexer-common
+  build:
+    context: .
+    dockerfile: Dockerfile.indexer
+  environment:
+    REDIS_ADDR: "redis:6379"
+    POSTGRES_DSN: "postgres://search:search@postgres:5432/search?sslmode=disable"
+    GRPC_ADDR: ":9101"
+    METRICS_ADDR: ":9201"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: search
+      POSTGRES_PASSWORD: search
+      POSTGRES_DB: search
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U search"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  indexer-0:
+    <<: *indexer-common
+    container_name: indexer-0
+    environment:
+      SHARD_ID: "shard-0"
+      REDIS_ADDR: "redis:6379"
+      POSTGRES_DSN: "postgres://search:search@postgres:5432/search?sslmode=disable"
+      GRPC_ADDR: ":9101"
+      METRICS_ADDR: ":9201"
+    ports:
+      - "9101:9101"
+      - "9201:9201"
+
+  indexer-1:
+    <<: *indexer-common
+    container_name: indexer-1
+    environment:
+      SHARD_ID: "shard-1"
+      REDIS_ADDR: "redis:6379"
+      POSTGRES_DSN: "postgres://search:search@postgres:5432/search?sslmode=disable"
+      GRPC_ADDR: ":9101"
+      METRICS_ADDR: ":9201"
+    ports:
+      - "9102:9101"
+      - "9202:9201"
+
+  indexer-2:
+    <<: *indexer-common
+    container_name: indexer-2
+    environment:
+      SHARD_ID: "shard-2"
+      REDIS_ADDR: "redis:6379"
+      POSTGRES_DSN: "postgres://search:search@postgres:5432/search?sslmode=disable"
+      GRPC_ADDR: ":9101"
+      METRICS_ADDR: ":9201"
+    ports:
+      - "9103:9101"
+      - "9203:9201"
+
+  queryservice:
+    build:
+      context: .
+      dockerfile: Dockerfile.queryservice
+    container_name: queryservice
+    environment:
+      INDEXER_ADDRS: "indexer-0:9101,indexer-1:9101,indexer-2:9101"
+      REDIS_ADDR: "redis:6379"
+      HTTP_ADDR: ":8080"
+      METRICS_ADDR: ":9202"
+    ports:
+      - "8080:8080"
+      - "9302:9202"
+    depends_on:
+      - indexer-0
+      - indexer-1
+      - indexer-2
+      - redis
+    restart: unless-stopped
+
+  crawler:
+    build:
+      context: .
+      dockerfile: Dockerfile.crawler
+    container_name: crawler
+    environment:
+      INDEXER_ADDRS: "indexer-0:9101,indexer-1:9101,indexer-2:9101"
+      POSTGRES_DSN: "postgres://search:search@postgres:5432/search?sslmode=disable"
+      SEEDS_FILE: "/app/scripts/seed_urls.txt"
+      CRAWLER_WORKERS: "8"
+      CRAWLER_MAX_DEPTH: "2"
+      CRAWLER_RATE_PER_HOST: "1"
+      METRICS_ADDR: ":9201"
+    ports:
+      - "9401:9201"
+    depends_on:
+      - indexer-0
+      - indexer-1
+      - indexer-2
+      - postgres
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - queryservice
+      - crawler
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards/json:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:

@@ -1,0 +1,71 @@
+# Each shard is a StatefulSet replica so it gets a stable network
+# identity (indexer-0, indexer-1, indexer-2) via the headless service
+# below. SHARD_ID is derived from the pod's own name through the
+# downward API, so scaling this StatefulSet up/down changes shard
+# membership without any manifest edits beyond `replicas` and the
+# INDEXER_ADDRS list in the search-config ConfigMap.
+apiVersion: apps/v1
+kind: Service
+metadata:
+  name: indexer
+  namespace: search-engine
+spec:
+  clusterIP: None
+  selector: { app: indexer }
+  ports:
+    - name: grpc
+      port: 9101
+      targetPort: 9101
+    - name: metrics
+      port: 9201
+      targetPort: 9201
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: indexer
+  namespace: search-engine
+spec:
+  serviceName: indexer
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: { app: indexer }
+  template:
+    metadata:
+      labels: { app: indexer }
+    spec:
+      containers:
+        - name: indexer
+          image: distributed-search/indexer:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 9101
+              name: grpc
+            - containerPort: 9201
+              name: metrics
+          env:
+            - name: SHARD_ID
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+            - name: GRPC_ADDR
+              value: ":9101"
+            - name: METRICS_ADDR
+              value: ":9201"
+            - name: REDIS_ADDR
+              valueFrom:
+                configMapKeyRef: { name: search-config, key: REDIS_ADDR }
+            - name: POSTGRES_DSN
+              valueFrom:
+                secretKeyRef: { name: postgres-credentials, key: POSTGRES_DSN }
+          readinessProbe:
+            tcpSocket: { port: 9101 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: 9201 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "200m", memory: "256Mi" }
+            limits: { cpu: "1", memory: "1Gi" }

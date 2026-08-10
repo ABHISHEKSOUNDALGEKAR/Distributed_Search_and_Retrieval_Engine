@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: search-config
+  namespace: search-engine
+data:
+  # Shard addresses for the 3-shard StatefulSet below. Each indexer's
+  # SHARD_ID is derived from its own pod name (see 05-indexer.yaml), so
+  # this only needs updating if you change the replica count.
+  INDEXER_ADDRS: "indexer-0.indexer.search-engine.svc.cluster.local:9101,indexer-1.indexer.search-engine.svc.cluster.local:9101,indexer-2.indexer.search-engine.svc.cluster.local:9101"
+  REDIS_ADDR: "redis:6379"
+  seed_urls.txt: |
+    https://en.wikipedia.org/wiki/Distributed_computing
+    https://en.wikipedia.org/wiki/Consistent_hashing
+    https://en.wikipedia.org/wiki/Inverted_index
+    https://en.wikipedia.org/wiki/Okapi_BM25
+    https://en.wikipedia.org/wiki/Web_crawler
+    https://go.dev/doc/
+    https://redis.io/docs/latest/
+    https://www.postgresql.org/docs/current/
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: search-engine
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 10s
+      evaluation_interval: 10s
+    scrape_configs:
+      - job_name: crawler
+        static_configs:
+          - targets: ["crawler:9201"]
+      - job_name: indexer-shards
+        static_configs:
+          - targets:
+              - "indexer-0.indexer.search-engine.svc.cluster.local:9201"
+              - "indexer-1.indexer.search-engine.svc.cluster.local:9201"
+              - "indexer-2.indexer.search-engine.svc.cluster.local:9201"
+            labels: { service: indexer }
+      - job_name: queryservice
+        static_configs:
+          - targets: ["queryservice:9202"]
