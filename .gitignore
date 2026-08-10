@@ -1,0 +1,35 @@
+# Binaries
+/bin/
+*.exe
+*.test
+*.out
+
+# Go
+vendor/
+
+# Env
+.env
+*.local.yaml
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+
+# Logs
+*.log
+
+# Docker
+*.pid
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Data
+/data/
+*.db

@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package search;
+
+option go_package = "github.com/ABHISHEKSOUNDALGEKAR/Distributed_Search_and_Retrieval_Engine/internal/pb";
+
+// IndexService is implemented by every indexer shard. The crawler's
+// pipeline calls IndexDocument to push freshly crawled/deduped pages into
+// whichever shard owns the document (per the consistent-hash ring). The
+// query service fans Search out to every shard concurrently and merges
+// the results.
+service IndexService {
+  rpc IndexDocument(IndexRequest) returns (IndexResponse);
+  rpc Search(SearchRequest) returns (SearchResponse);
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+message Document {
+  string id = 1;          // stable doc id, sha256(normalized_url)
+  string url = 2;
+  string title = 3;
+  string body = 4;        // extracted text content
+  int64 fetched_at = 5;   // unix millis
+  map<string, string> metadata = 6;
+}
+
+message IndexRequest {
+  Document document = 1;
+}
+
+message IndexResponse {
+  bool success = 1;
+  string shard_id = 2;
+  string error = 3;
+}
+
+message SearchRequest {
+  string query = 1;
+  int32 top_k = 2;
+}
+
+message SearchHit {
+  string doc_id = 1;
+  string url = 2;
+  string title = 3;
+  string snippet = 4;
+  double score = 5;
+}
+
+message SearchResponse {
+  repeated SearchHit hits = 1;
+  string shard_id = 2;
+  int64 took_ms = 3;
+  int64 shard_doc_count = 4;
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  string status = 1;
+  int64 doc_count = 2;
+  string shard_id = 3;
+}
