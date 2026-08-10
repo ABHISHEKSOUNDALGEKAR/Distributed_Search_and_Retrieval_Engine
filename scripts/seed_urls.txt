@@ -1,0 +1,12 @@
+# Seed URLs for local demo crawls.
+# One URL per line; lines starting with # are ignored.
+# Pick low-traffic, crawl-friendly pages when adding your own seeds, and
+# always respect robots.txt (the crawler does this automatically).
+https://en.wikipedia.org/wiki/Distributed_computing
+https://en.wikipedia.org/wiki/Consistent_hashing
+https://en.wikipedia.org/wiki/Inverted_index
+https://en.wikipedia.org/wiki/Okapi_BM25
+https://en.wikipedia.org/wiki/Web_crawler
+https://go.dev/doc/
+https://redis.io/docs/latest/
+https://www.postgresql.org/docs/current/
